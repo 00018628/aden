@@ -21,16 +21,51 @@ st.caption(f"Model: **{meta['best_model']}** · decision threshold {threshold:.2
 KEY = ["Attr27", "Attr34", "Attr46", "Attr58", "Attr21", "Attr5", "Attr56", "Attr36"]
 
 
-def prepare(df: pd.DataFrame) -> pd.DataFrame:
-    """Apply the same row-wise feature engineering as in training."""
+def prepare(df: pd.DataFrame):
+    """Apply the same row-wise steps as in training and report how the input was handled.
+
+    - A ratio column that is ABSENT from the input is filled with its training median. It is not
+      treated as a missing value, so it does not raise n_missing or set a missing-value flag.
+    - A cell that is PRESENT but empty is a missing value, exactly as in training (it counts in
+      n_missing, sets the flag for Attr21/27/45/60 and is handled natively by the model).
+    - Attr37 is dropped by the model; if absent it is given a placeholder so it is not counted as missing.
+    - Impossible negative values in non-negative ratios become missing, as in training.
+    """
     df = df.copy()
-    for col in bk.FEATURE_DESCRIPTIONS:
-        if col not in df:
-            df[col] = np.nan
-    if "horizon" not in df:
+    absent = [c for c in bk.FEATURE_DESCRIPTIONS if c not in df.columns]
+    for col in absent:
+        df[col] = medians.get(col, 0.0)          # Attr37 has no median (dropped); its value is never used
+    horizon_given = "horizon" in df
+    if not horizon_given:
         df["horizon"] = 1
-    df = bk.engineer_features(bk.fix_impossible_values(df))
-    return df[features]
+    given = df[[c for c in bk.FEATURE_DESCRIPTIONS]].notna()
+    fixed = bk.fix_impossible_values(df)
+    n_impossible = int((given & fixed[given.columns].isna()).to_numpy().sum())
+    X = bk.engineer_features(fixed)[features]
+    report = {"absent": absent, "horizon_given": horizon_given, "n_impossible": n_impossible}
+    return X, report
+
+
+def show_handling(X: pd.DataFrame, report: dict, single: bool):
+    """Make visible how absent columns, empty cells and impossible values were treated."""
+    absent = [c for c in report["absent"] if c not in bk.DROP_COLS]
+    flags = [f"{c}_missing" for c in bk.MISSING_FLAG_COLS]
+    with st.expander("How the input was handled", expanded=bool(absent) and not single):
+        if absent:
+            st.markdown(f"**{len(absent)} ratio column(s) were not in the input** and were filled with the "
+                        f"training median (not counted as missing): {', '.join(absent)}")
+        else:
+            st.markdown("All model ratios were present in the input.")
+        if "Attr37" in report["absent"]:
+            st.markdown("`Attr37` was not in the input; the model does not use it (dropped in training), so it is "
+                        "not counted as missing.")
+        if not report["horizon_given"]:
+            st.markdown("No `horizon` column: a 1-year horizon was assumed.")
+        if report["n_impossible"]:
+            st.markdown(f"{report['n_impossible']} impossible negative value(s) were set to missing, as in training.")
+        st.markdown("Empty cells that *were* in the input are real missing values, as in training. "
+                    "What the model receives:")
+        st.dataframe(X[["n_missing"] + flags + ["horizon"]].astype(int), width="stretch", hide_index=True)
 
 
 @st.cache_data
@@ -52,7 +87,8 @@ with tab1:
     if start == START[0]:
         base = {f: medians[f] for f in bk.FEATURE_DESCRIPTIONS if f in medians}
         base_horizon, key_id = 1, "median"
-        st.markdown("All ratios except the eight below are set to the training-set median.")
+        st.markdown("All ratios except the eight below are set to the training-set median, so the firm has no "
+                    "missing values (`n_missing` = 0). Clearing a box makes that ratio a missing value.")
     else:
         cls = 1 if start == START[1] else 0
         pool = test_companies()
@@ -74,7 +110,7 @@ with tab1:
     row = dict(base)
     row.update({f: (np.nan if v is None else v) for f, v in values.items()})
     row["horizon"] = horizon
-    X = prepare(pd.DataFrame([row]))
+    X, report = prepare(pd.DataFrame([row]))
     p = float(model.predict_proba(X)[:, 1][0])
     label = "HIGH RISK — likely bankrupt" if p >= threshold else "Low risk"
     c1, c2, c3 = st.columns([1, 2, 1])
@@ -84,17 +120,22 @@ with tab1:
         c3.metric("Actual outcome", "Bankrupt" if actual else "Not bankrupt")
     st.caption("With class weighting the score is a risk ranking rather than a calibrated probability. "
                "A single ratio changed in isolation may move the score little: the model looks at combinations.")
+    show_handling(X, report, single=True)
 
 with tab2:
-    st.markdown("Upload a CSV with columns `Attr1` … `Attr64` (missing columns are allowed) and optionally "
-                "`horizon`. You can also download a sample built from the training medians.")
+    st.markdown("Upload a CSV with columns `Attr1` … `Attr64` and optionally `horizon`. Columns you leave out "
+                "are filled with the training median and are **not** treated as missing; empty cells in columns you "
+                "include are treated as missing values, as in training. You can also download a sample built from "
+                "the training medians.")
     sample = pd.DataFrame([{f: medians[f] for f in bk.FEATURE_DESCRIPTIONS if f in medians} | {"horizon": 1}] * 3)
     st.download_button("Download sample CSV", sample.to_csv(index=False), "sample_companies.csv", "text/csv")
     up = st.file_uploader("CSV file", type="csv")
     if up is not None:
         data = pd.read_csv(up)
-        X = prepare(data)
+        X, report = prepare(data)
         scores = model.predict_proba(X)[:, 1]
-        out = data.assign(bankruptcy_score=scores, prediction=np.where(scores >= threshold, "Bankrupt", "Healthy"))
+        out = data.assign(n_missing_used=X["n_missing"].to_numpy(), bankruptcy_score=scores,
+                          prediction=np.where(scores >= threshold, "Bankrupt", "Healthy"))
+        show_handling(X, report, single=False)
         st.dataframe(out, width="stretch")
         st.download_button("Download predictions", out.to_csv(index=False), "predictions.csv", "text/csv")
