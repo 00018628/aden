@@ -6,7 +6,7 @@ An end-to-end machine learning project: exploratory data analysis, preprocessing
 classifiers (Logistic Regression, Random Forest, Histogram Gradient Boosting) and a multi-page
 Streamlit app.
 
-**Live app:** `<paste your Streamlit Community Cloud link here>`
+**Live app:** https://mlda-cw1-00018628.streamlit.app
 
 ## Dataset
 
