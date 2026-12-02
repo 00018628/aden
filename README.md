@@ -3,10 +3,11 @@
 Coursework 1 for **6COSC017C-n Machine Learning and Data Analytics** (WIUT). Student ID: `00018628`
 
 An end-to-end machine learning project: exploratory data analysis, preprocessing, three tuned
-classifiers (Logistic Regression, Random Forest, Histogram Gradient Boosting) and a multi-page
-Streamlit app.
+classifiers (Logistic Regression in two preprocessing versions, Random Forest, Histogram Gradient
+Boosting) and a multi-page Streamlit app.
 
-**Live app:** https://mlda-cw1-00018628.streamlit.app
+**Live app:** https://mlda-cw1-00018628.streamlit.app  
+**Repository:** https://github.com/00018628/aden
 
 ## Dataset
 
@@ -66,7 +67,8 @@ docker run -p 8501:8501 mlda-cw1      # then open http://localhost:8501
 
 ## Reproducing the results
 
-1. Run the notebook top to bottom (about 15–20 minutes, most of it hyperparameter search).
+1. Run the notebook top to bottom (about 80 minutes on a 2-core machine, most of it hyperparameter
+   search; faster with more cores).
    It writes the trained model and test-set results to `models/` and figures to `reports/figures/`.
 2. Start the app with `streamlit run app/Home.py`.
 
