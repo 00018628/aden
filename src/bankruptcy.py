@@ -19,7 +19,7 @@ MODELS_DIR = PROJECT_ROOT / "models"
 RANDOM_STATE = 42
 
 # Meaning of each financial ratio, taken from the UCI dataset description
-# (Tomczak, 2016). Verify against the UCI page before quoting in the report.
+# (Tomczak, 2016). Note: Attr34 does not behave like its label (see NON_NEGATIVE_COLS).
 FEATURE_DESCRIPTIONS = {
     "Attr1": "net profit / total assets",
     "Attr2": "total liabilities / total assets",
@@ -98,9 +98,11 @@ DROP_COLS = ["Attr37"]
 # Ratios built only from quantities that cannot be negative (total assets, liabilities,
 # sales, inventory, receivables, cost of products sold). A negative value is a data
 # error, so it is set to missing and later imputed.
-# Attr34 (operating expenses / total liabilities) is deliberately NOT included: it is
-# negative in ~2,500 rows, far too many to be entry errors, so it is treated as a
-# property of how the source defines operating expenses and left unchanged.
+# Attr34 is deliberately NOT included. Its UCI label (operating expenses / total
+# liabilities) shares a numerator with Attr33 (operating expenses / short-term
+# liabilities), so the two should always have the same sign; in the data they
+# disagree in ~2,500 rows. Attr34 therefore most likely does not measure what the
+# label says, and we cannot tell which of its values are wrong, so it is kept as is.
 NON_NEGATIVE_COLS = ["Attr2", "Attr4", "Attr9", "Attr17", "Attr20", "Attr32", "Attr33", "Attr36",
                      "Attr43", "Attr44", "Attr47", "Attr50", "Attr51", "Attr52", "Attr60", "Attr61",
                      "Attr62", "Attr63", "Attr64"]
