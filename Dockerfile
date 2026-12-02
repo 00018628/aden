@@ -3,7 +3,8 @@
 #   docker run -p 8501:8501 mlda-cw1      -> open http://localhost:8501
 FROM python:3.12-slim
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# uv pinned to a fixed release (the version used to create uv.lock) so the build is repeatable
+COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /usr/local/bin/uv
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1
