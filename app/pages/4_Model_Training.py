@@ -11,7 +11,7 @@ from sklearn.metrics import (average_precision_score, confusion_matrix, f1_score
                              recall_score, roc_auc_score)
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import RobustScaler
+from sklearn.preprocessing import QuantileTransformer, RobustScaler
 
 from common import bk, load_features, load_meta, load_test_metrics, sidebar_note
 
@@ -31,16 +31,18 @@ c1, c2, c3 = st.columns(3)
 if algo == "Logistic Regression":
     C = c1.select_slider("C (inverse regularisation)", [0.001, 0.01, 0.1, 1.0, 10.0, 100.0], value=1.0)
     l1 = c2.radio("Penalty", ["L2", "L1"], horizontal=True)
+    scaling = c3.radio("Preprocessing", ["Clip + RobustScaler", "QuantileTransformer"], horizontal=True,
+                       help="QuantileTransformer maps each ratio to normal scores by rank (no clipping needed).")
     model = LogisticRegression(C=C, l1_ratio=1.0 if l1 == "L1" else 0.0, solver="liblinear", max_iter=2000,
                                class_weight="balanced", random_state=bk.RANDOM_STATE)
-    impute, scale = True, True
+    impute, scale = True, ("quantile" if scaling == "QuantileTransformer" else "robust")
 elif algo == "Random Forest":
     n = c1.slider("n_estimators", 50, 400, 150, 50)
     depth = c2.select_slider("max_depth", [4, 8, 12, 16, 24, None], value=16)
     leaf = c3.slider("min_samples_leaf", 1, 30, 5)
     model = RandomForestClassifier(n_estimators=n, max_depth=depth, min_samples_leaf=leaf,
                                    class_weight="balanced_subsample", n_jobs=-1, random_state=bk.RANDOM_STATE)
-    impute, scale = True, False
+    impute, scale = True, None
 else:
     lr = c1.select_slider("learning_rate", [0.01, 0.03, 0.05, 0.1, 0.2, 0.3], value=0.1)
     it = c2.slider("max_iter", 50, 500, 200, 50)
@@ -48,16 +50,19 @@ else:
     model = HistGradientBoostingClassifier(learning_rate=lr, max_iter=it, max_leaf_nodes=leaves,
                                            class_weight="balanced", early_stopping=False,
                                            random_state=bk.RANDOM_STATE)
-    impute, scale = False, False
+    impute, scale = False, None
 
 threshold = st.slider("Decision threshold", 0.05, 0.95, 0.5, 0.05)
 
 if st.button("Train model", type="primary"):
-    steps = [("winsorize", bk.Winsorizer(0.01, 0.99))]
+    # Same preprocessing as the notebook: the quantile transform is rank-based, so no clipping before it
+    steps = [] if scale == "quantile" else [("winsorize", bk.Winsorizer(0.01, 0.99))]
     if impute:
         steps.append(("impute", SimpleImputer(strategy="median")))
-    if scale:
+    if scale == "robust":
         steps.append(("scale", RobustScaler()))
+    elif scale == "quantile":
+        steps.append(("scale", QuantileTransformer(output_distribution="normal", random_state=bk.RANDOM_STATE)))
     pipe = Pipeline(steps + [("model", model)])
     with st.spinner("Training..."):
         t0 = time.time()
@@ -78,8 +83,9 @@ if st.button("Train model", type="primary"):
     st.plotly_chart(px.imshow(cm, text_auto=True, color_continuous_scale="Blues", title="Confusion matrix"),
                     width="stretch")
     try:
-        ref = load_test_metrics().loc[algo]
-        st.caption(f"Tuned {algo} from the notebook: PR-AUC {ref['PR-AUC']:.3f}, ROC-AUC {ref['ROC-AUC']:.3f}, "
-                   f"best params {load_meta()['best_params'][algo]}")
+        ref_name = "Logistic Regression (quantile)" if scale == "quantile" else algo
+        ref = load_test_metrics().loc[ref_name]
+        st.caption(f"Tuned {ref_name} from the notebook: PR-AUC {ref['PR-AUC']:.3f}, ROC-AUC {ref['ROC-AUC']:.3f}, "
+                   f"best params {load_meta()['best_params'][ref_name]}")
     except (FileNotFoundError, KeyError):
         pass

@@ -59,8 +59,8 @@ st.markdown(
 1. **Dashboard** — KPIs and linked charts, filtered by horizon, model and decision threshold
 2. **Data Exploration** — distributions, missing values, correlations, filters by horizon
 3. **Preprocessing** — try clipping, imputation and scaling choices and see their effect
-4. **Model Training** — train a model yourself with your own hyperparameters
-5. **Evaluation** — compare the three tuned models and move the decision threshold
+4. **Model Training** — train a model yourself with your own hyperparameters and preprocessing
+5. **Evaluation** — compare the tuned models (two Logistic Regression versions, Random Forest, Gradient Boosting) and move the decision threshold
 6. **Prediction** — score a company (manual input or CSV upload)
 """
 )
