@@ -52,7 +52,7 @@ else:
                                            random_state=bk.RANDOM_STATE)
     impute, scale = False, None
 
-threshold = st.slider("Decision threshold", 0.05, 0.95, 0.5, 0.05)
+threshold = st.slider("Decision threshold", 0.005, 0.995, 0.5, 0.005, format="%.3f")
 
 if st.button("Train model", type="primary"):
     # Same preprocessing as the notebook: the quantile transform is rank-based, so no clipping before it

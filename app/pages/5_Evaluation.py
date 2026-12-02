@@ -39,7 +39,7 @@ c2.plotly_chart(pr, width="stretch")
 
 st.subheader("Explore the decision threshold")
 name = st.selectbox("Model", model_names, index=model_names.index(meta["best_model"]))
-thr = st.slider("Threshold", 0.001, 0.999, float(round(meta["thresholds"][name], 3)), 0.001, format="%.3f")
+thr = st.slider("Threshold", 0.001, 0.999, float(meta["thresholds"][name]), 0.001, format="%.3f")
 pred = (preds[name] >= thr).astype(int)
 tn, fp, fn, tp = confusion_matrix(preds["y_true"], pred).ravel()
 k1, k2, k3, k4 = st.columns(4)

@@ -21,7 +21,8 @@ COLOR_MAP = {"Not bankrupt": "#4C72B0", "Bankrupt": "#C44E52"}
 st.sidebar.header("Filters")
 horizons = st.sidebar.multiselect("Forecast horizon (years ahead)", [5, 4, 3, 2, 1], default=[5, 4, 3, 2, 1])
 model = st.sidebar.selectbox("Model", models, index=models.index(meta["best_model"]))
-thr = st.sidebar.slider("Decision threshold", 0.01, 0.99, float(round(meta["thresholds"][model], 2)), 0.01,
+thr = st.sidebar.slider("Decision threshold", 0.001, 0.999, float(meta["thresholds"][model]), 0.001,
+                        format="%.3f",
                         help="A company is flagged as 'at risk' when its score is at or above this value.")
 
 if not horizons:
@@ -60,7 +61,7 @@ with c2:
     fig = px.histogram(test, x=model, color="actual", nbins=50, barmode="overlay", log_y=True,
                        color_discrete_map=COLOR_MAP, labels={model: "Risk score", "actual": "Actual outcome"},
                        title=f"Risk scores on the test set ({model})")
-    fig.add_vline(x=thr, line_dash="dash", annotation_text=f"threshold {thr:.2f}")
+    fig.add_vline(x=thr, line_dash="dash", annotation_text=f"threshold {thr:.3f}")
     st.plotly_chart(fig, width="stretch")
 
 # ---------------- Row 2 ----------------

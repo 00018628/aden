@@ -14,11 +14,11 @@ model, meta = load_best_model(), load_meta()
 features = meta["features"]
 threshold = meta["thresholds"][meta["best_model"]]
 medians = meta["train_medians"]
-st.caption(f"Model: **{meta['best_model']}** · decision threshold {threshold:.2f} (chosen to maximise F2 on "
+st.caption(f"Model: **{meta['best_model']}** · decision threshold {threshold:.3f} (chosen to maximise F2 on "
            "cross-validated training predictions)")
 
 # The eight most important features of the final model (permutation importance in the notebook)
-KEY = ["Attr27", "Attr34", "Attr46", "Attr58", "Attr21", "Attr5", "Attr56", "Attr36"]
+KEY = ["Attr27", "Attr46", "Attr34", "Attr58", "Attr21", "Attr5", "Attr36", "Attr56"]
 
 
 def prepare(df: pd.DataFrame):
@@ -114,8 +114,8 @@ with tab1:
     p = float(model.predict_proba(X)[:, 1][0])
     label = "HIGH RISK — likely bankrupt" if p >= threshold else "Low risk"
     c1, c2, c3 = st.columns([1, 2, 1])
-    c1.metric("Predicted bankruptcy score", f"{p:.1%}")
-    (c2.error if p >= threshold else c2.success)(f"**{label}** (threshold {threshold:.1%})")
+    c1.metric("Predicted bankruptcy score", f"{p:.4f}")
+    (c2.error if p >= threshold else c2.success)(f"**{label}** (threshold {threshold:.3f})")
     if actual is not None:
         c3.metric("Actual outcome", "Bankrupt" if actual else "Not bankrupt")
     st.caption("With class weighting the score is a risk ranking rather than a calibrated probability. "
