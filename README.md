@@ -84,3 +84,9 @@ All randomness uses `random_state=42`, so results are reproducible.
 ## Licence
 
 Code: MIT (see `LICENSE`). Data: CC BY 4.0, © the original authors (Tomczak, 2016).
+
+## Use of AI tools
+
+Claude, an AI assistant made by Anthropic, was used during this project to write and revise code
+(the notebook, `src/bankruptcy.py` and the Streamlit app), to run and extend the analyses, and to
+draft and edit parts of the report. All numbers in the report come from the executed notebook.
