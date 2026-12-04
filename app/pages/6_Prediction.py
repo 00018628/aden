@@ -2,140 +2,78 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from sklearn.model_selection import train_test_split
+from common import load_best_model, load_meta, se, sidebar_note
 
-from common import bk, describe, load_best_model, load_clean, load_meta, sidebar_note
-
-st.set_page_config(page_title="Prediction", page_icon="🔮", layout="wide")
+st.set_page_config(page_title="Prediction", page_icon="🎯", layout="wide")
 sidebar_note()
-st.title("🔮 Bankruptcy Risk Prediction")
+st.title("🎯 Predict damage for a storm event")
 
 model, meta = load_best_model(), load_meta()
-features = meta["features"]
-threshold = meta["thresholds"][meta["best_model"]]
-medians = meta["train_medians"]
-st.caption(f"Model: **{meta['best_model']}** · decision threshold {threshold:.3f} (chosen to maximise F2 on "
-           "cross-validated training predictions)")
+thr = float(meta["thresholds"][meta["best_model"]])
+cats, med, modes = meta["categories"], meta["train_medians"], meta["train_modes"]
+st.caption(f"Final model: {meta['best_model']} · decision threshold {thr:.3f} (F2-optimal on training data)")
 
-# The eight most important features of the final model (permutation importance in the notebook)
-KEY = ["Attr27", "Attr46", "Attr34", "Attr58", "Attr21", "Attr5", "Attr36", "Attr56"]
-
-
-def prepare(df: pd.DataFrame):
-    """Apply the same row-wise steps as in training and report how the input was handled.
-
-    - A ratio column that is ABSENT from the input is filled with its training median. It is not
-      treated as a missing value, so it does not raise n_missing or set a missing-value flag.
-    - A cell that is PRESENT but empty is a missing value, exactly as in training (it counts in
-      n_missing, sets the flag for Attr21/27/45/60 and is handled natively by the model).
-    - Attr37 is dropped by the model; if absent it is given a placeholder so it is not counted as missing.
-    - Impossible negative values in non-negative ratios become missing, as in training.
-    """
-    df = df.copy()
-    absent = [c for c in bk.FEATURE_DESCRIPTIONS if c not in df.columns]
-    for col in absent:
-        df[col] = medians.get(col, 0.0)          # Attr37 has no median (dropped); its value is never used
-    horizon_given = "horizon" in df
-    if not horizon_given:
-        df["horizon"] = 1
-    given = df[[c for c in bk.FEATURE_DESCRIPTIONS]].notna()
-    fixed = bk.fix_impossible_values(df)
-    n_impossible = int((given & fixed[given.columns].isna()).to_numpy().sum())
-    X = bk.engineer_features(fixed)[features]
-    report = {"absent": absent, "horizon_given": horizon_given, "n_impossible": n_impossible}
-    return X, report
-
-
-def show_handling(X: pd.DataFrame, report: dict, single: bool):
-    """Make visible how absent columns, empty cells and impossible values were treated."""
-    absent = [c for c in report["absent"] if c not in bk.DROP_COLS]
-    flags = [f"{c}_missing" for c in bk.MISSING_FLAG_COLS]
-    with st.expander("How the input was handled", expanded=bool(absent) and not single):
-        if absent:
-            st.markdown(f"**{len(absent)} ratio column(s) were not in the input** and were filled with the "
-                        f"training median (not counted as missing): {', '.join(absent)}")
-        else:
-            st.markdown("All model ratios were present in the input.")
-        if "Attr37" in report["absent"]:
-            st.markdown("`Attr37` was not in the input; the model does not use it (dropped in training), so it is "
-                        "not counted as missing.")
-        if not report["horizon_given"]:
-            st.markdown("No `horizon` column: a 1-year horizon was assumed.")
-        if report["n_impossible"]:
-            st.markdown(f"{report['n_impossible']} impossible negative value(s) were set to missing, as in training.")
-        st.markdown("Empty cells that *were* in the input are real missing values, as in training. "
-                    "What the model receives:")
-        st.dataframe(X[["n_missing"] + flags + ["horizon"]].astype(int), width="stretch", hide_index=True)
-
-
-@st.cache_data
-def test_companies() -> pd.DataFrame:
-    """Cleaned rows of the held-out test set (same stratified 80/20 split as the notebook)."""
-    clean = load_clean()
-    _, test_idx = train_test_split(clean.index, test_size=0.2, stratify=clean["class"],
-                                   random_state=bk.RANDOM_STATE)
-    return clean.loc[sorted(test_idx)]
-
-
-tab1, tab2 = st.tabs(["Single company", "Batch (CSV upload)"])
+tab1, tab2 = st.tabs(["Single event", "Batch (CSV upload)"])
 
 with tab1:
-    START = ["Typical firm (training medians)", "Real bankrupt firm (test set)", "Real healthy firm (test set)"]
-    start = st.radio("Start from", START, horizontal=True,
-                     help="A real test-set firm keeps all 64 of its ratios; only the eight key ratios below are editable.")
-    actual = None
-    if start == START[0]:
-        base = {f: medians[f] for f in bk.FEATURE_DESCRIPTIONS if f in medians}
-        base_horizon, key_id = 1, "median"
-        st.markdown("All ratios except the eight below are set to the training-set median, so the firm has no "
-                    "missing values (`n_missing` = 0). Clearing a box makes that ratio a missing value.")
-    else:
-        cls = 1 if start == START[1] else 0
-        pool = test_companies()
-        pool = pool[pool["class"] == cls]
-        n = st.number_input(f"Example number (1–{len(pool)})", 1, len(pool), 1)
-        firm = pool.iloc[int(n) - 1]
-        base = firm[bk.feature_columns(pool)].to_dict()
-        base_horizon, key_id, actual = int(firm["horizon"]), f"{cls}_{n}", cls
-        st.markdown(f"Test-set record #{firm.name} — not used for training. Empty boxes are missing values.")
+    c1, c2, c3 = st.columns(3)
+    event_type = c1.selectbox("Event type", cats["EVENT_TYPE"], index=cats["EVENT_TYPE"].index("Thunderstorm Wind"))
+    state = c2.selectbox("State", cats["STATE"], index=cats["STATE"].index("TEXAS") if "TEXAS" in cats["STATE"] else 0)
+    cz = c3.selectbox("Zone type", cats["CZ_TYPE"], help="C = county, Z = forecast zone")
+    month = c1.slider("Month", 1, 12, 6)
+    hour = c2.slider("Begin hour", 0, 23, 16)
+    dow = c3.selectbox("Day of week", list(range(7)), format_func=lambda d: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d])
+    duration = c1.number_input("Duration (hours)", 0.0, 750.0, 0.5, 0.5)
+    wind = c2.number_input("Wind speed (knots, 0 = not a wind report)", 0.0, 200.0, 55.0, 1.0)
+    hail = c3.number_input("Hail size (inches, 0 = not a hail report)", 0.0, 8.0, 0.0, 0.25)
+    mag_type = c1.selectbox("Magnitude type", cats["MAGNITUDE_TYPE"],
+                            index=cats["MAGNITUDE_TYPE"].index("EG") if "EG" in cats["MAGNITUDE_TYPE"] else 0,
+                            help="EG/MG = estimated/measured gust, ES/MS = sustained, none = no wind magnitude")
+    flood = c2.selectbox("Flood cause", cats["FLOOD_CAUSE"])
+    tz = c3.selectbox("Time zone", cats["timezone"], index=cats["timezone"].index("CST") if "CST" in cats["timezone"] else 0)
+    has_coords = c1.checkbox("Point coordinates known", value=True)
+    lat = c2.number_input("Begin latitude", 15.0, 72.0, 32.8, 0.1, disabled=not has_coords)
+    lon = c3.number_input("Begin longitude", -180.0, -60.0, -97.0, 0.1, disabled=not has_coords)
+    path = c1.number_input("Path length (km)", 0.0, 500.0, 0.0, 1.0, disabled=not has_coords)
+    episode = c2.number_input("Reports in the same episode", 1, 2000, 10)
+    nloc = c3.number_input("Mapped path points (locations file)", 0, 50, 0)
 
-    horizon = st.select_slider("Forecast horizon (years ahead)", [1, 2, 3, 4, 5], value=base_horizon,
-                               key=f"h_{key_id}")
-    cols = st.columns(4)
-    values = {}
-    for i, f in enumerate(KEY):
-        v = base.get(f, np.nan)
-        values[f] = cols[i % 4].number_input(f"{f}: {describe(f)}", value=None if pd.isna(v) else float(round(v, 4)),
-                                             format="%.4f", key=f"{f}_{key_id}")
-    row = dict(base)
-    row.update({f: (np.nan if v is None else v) for f, v in values.items()})
-    row["horizon"] = horizon
-    X, report = prepare(pd.DataFrame([row]))
-    p = float(model.predict_proba(X)[:, 1][0])
-    label = "HIGH RISK — likely bankrupt" if p >= threshold else "Low risk"
-    c1, c2, c3 = st.columns([1, 2, 1])
-    c1.metric("Predicted bankruptcy score", f"{p:.4f}")
-    (c2.error if p >= threshold else c2.success)(f"**{label}** (threshold {threshold:.3f})")
-    if actual is not None:
-        c3.metric("Actual outcome", "Bankrupt" if actual else "Not bankrupt")
-    st.caption("With class weighting the score is a risk ranking rather than a calibrated probability. "
-               "A single ratio changed in isolation may move the score little: the model looks at combinations.")
-    show_handling(X, report, single=True)
+    row = {"month": month, "begin_hour": hour, "day_of_week": dow, "duration_hours": duration,
+           "wind_speed_kt": wind if wind > 0 else np.nan, "hail_size_in": hail if hail > 0 else np.nan,
+           "begin_lat": lat if has_coords else np.nan, "begin_lon": lon if has_coords else np.nan,
+           "path_km": path if has_coords else np.nan, "begin_range_mi": med["begin_range_mi"] if has_coords else np.nan,
+           "episode_n_events": episode, "n_locations": nloc, "EVENT_TYPE": event_type, "STATE": state, "CZ_TYPE": cz,
+           "MAGNITUDE_TYPE": mag_type, "FLOOD_CAUSE": flood, "timezone": tz}
+    X = pd.DataFrame([row])[se.FEATURES]
+    score = float(model.predict_proba(X)[:, 1][0])
+    k1, k2 = st.columns(2)
+    k1.metric("Damage risk score", f"{score:.2f}")
+    if score >= thr:
+        k2.error("Flag for a damage check")
+    else:
+        k2.success("Low priority")
+    st.caption("Wind speed or hail size left at 0 is passed to the model as missing, exactly as in the data "
+               "(a hail report has no wind speed). The distance from the reference town is set to the training median.")
 
 with tab2:
-    st.markdown("Upload a CSV with columns `Attr1` … `Attr64` and optionally `horizon`. Columns you leave out "
-                "are filled with the training median and are **not** treated as missing; empty cells in columns you "
-                "include are treated as missing values, as in training. You can also download a sample built from "
-                "the training medians.")
-    sample = pd.DataFrame([{f: medians[f] for f in bk.FEATURE_DESCRIPTIONS if f in medians} | {"horizon": 1}] * 3)
-    st.download_button("Download sample CSV", sample.to_csv(index=False), "sample_companies.csv", "text/csv")
+    st.markdown("Upload a CSV with any of these columns: " + ", ".join(f"`{c}`" for c in se.FEATURES) +
+                ". Missing numeric columns are filled with training medians, missing categorical columns with the most "
+                "common training value.")
+    template = pd.DataFrame([{**{c: med[c] for c in se.NUMERIC_FEATURES}, **modes}])[se.FEATURES]
+    st.download_button("Download a template CSV", template.to_csv(index=False), "storm_events_template.csv", "text/csv")
     up = st.file_uploader("CSV file", type="csv")
     if up is not None:
         data = pd.read_csv(up)
-        X, report = prepare(data)
-        scores = model.predict_proba(X)[:, 1]
-        out = data.assign(n_missing_used=X["n_missing"].to_numpy(), bankruptcy_score=scores,
-                          prediction=np.where(scores >= threshold, "Bankrupt", "Healthy"))
-        show_handling(X, report, single=False)
-        st.dataframe(out, width="stretch")
-        st.download_button("Download predictions", out.to_csv(index=False), "predictions.csv", "text/csv")
+        filled = [c for c in se.FEATURES if c not in data.columns]
+        for c in se.NUMERIC_FEATURES:
+            if c not in data.columns:
+                data[c] = med[c]
+        for c in se.CATEGORICAL_FEATURES:
+            data[c] = data[c].astype(str) if c in data.columns else modes[c]
+        data["damage_score"] = model.predict_proba(data[se.FEATURES])[:, 1]
+        data["flag_for_check"] = (data["damage_score"] >= thr).astype(int)
+        if filled:
+            st.info("Filled from training data: " + ", ".join(filled))
+        st.metric("Events flagged", f"{int(data['flag_for_check'].sum()):,} of {len(data):,}")
+        st.dataframe(data, width="stretch")
+        st.download_button("Download scored CSV", data.to_csv(index=False), "scored_events.csv", "text/csv")

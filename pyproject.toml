@@ -1,7 +1,7 @@
 [project]
-name = "mlda-cw1-bankruptcy"
+name = "mlda-cw1-storm-damage"
 version = "1.0.0"
-description = "Bankruptcy prediction for Polish companies: EDA, three ML models and a Streamlit app"
+description = "Predicting property and crop damage from NOAA storm event reports: EDA, three ML models and a Streamlit app"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"

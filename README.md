@@ -1,20 +1,24 @@
-# Predicting Corporate Bankruptcy of Polish Companies
+# Predicting Damage from US Storm Event Reports
 
 Coursework 1 for **6COSC017C-n Machine Learning and Data Analytics** (WIUT). Student ID: `00018628`
 
 An end-to-end machine learning project: exploratory data analysis, preprocessing, three tuned
-classifiers (Logistic Regression in two preprocessing versions, Random Forest, Histogram Gradient
-Boosting) and a multi-page Streamlit app.
+classifiers (Logistic Regression, Random Forest, Histogram Gradient Boosting) that predict whether a
+reported storm event caused property or crop damage, and a multi-page Streamlit app.
 
 **Live app:** https://mlda-cw1-00018628.streamlit.app  
 **Repository:** https://github.com/00018628/aden
 
 ## Dataset
 
-*Polish Companies Bankruptcy* (Tomczak, 2016), UCI Machine Learning Repository,
-<https://archive.ics.uci.edu/dataset/365/polish+companies+bankruptcy+data>, licensed CC BY 4.0.
-Five ARFF files (one per forecasting horizon, 43,405 records in total), each with 64 financial ratios
-and a binary bankruptcy label. The raw files are included in `data/raw/`.
+NOAA *Storm Events Database*, NOAA National Centers for Environmental Information, bulk CSV release of
+19 November 2026: <https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/>. US government work,
+public domain. Eight gzipped files are included in `data/raw/`:
+
+- `StormEvents_details-ftp_v1.0_d{2023,2024,2025,2026}_c20261119.csv.gz` — one row per event (51 columns)
+- `StormEvents_locations-ftp_v1.0_d{2023,2024,2025,2026}_c20261119.csv.gz` — points on each event's path
+
+The yearly files are stacked (union) and the two file types are joined on `EVENT_ID`.
 
 ## Project structure
 
@@ -23,11 +27,11 @@ and a binary bankruptcy label. The raw files are included in `data/raw/`.
 │   ├── Home.py             overview
 │   ├── common.py           cached loaders shared by all pages
 │   └── pages/              Dashboard, Data Exploration, Preprocessing, Model Training, Evaluation, Prediction
-├── data/raw/               the five original ARFF files
+├── data/raw/               the eight original NOAA files
 ├── models/                 trained model + test predictions/metrics (created by the notebook)
-├── notebooks/              MLDA_CW1_Polish_Bankruptcy.ipynb
+├── notebooks/              MLDA_CW1_Storm_Damage.ipynb
 ├── reports/figures/        figures saved by the notebook for the report
-├── src/bankruptcy.py       data loading, cleaning, feature engineering, Winsorizer (shared code)
+├── src/stormevents.py      loading, join, target, cleaning, feature engineering, preprocessing (shared code)
 ├── pyproject.toml, uv.lock exact, locked environment (uv)
 ├── requirements.txt        pinned dependencies (pip / Streamlit Cloud)
 └── Dockerfile              full containerisation of the app
@@ -42,7 +46,7 @@ Python 3.12 or newer is required.
 ```bash
 pip install uv            # once
 uv sync                   # creates .venv from uv.lock
-uv run jupyter notebook notebooks/MLDA_CW1_Polish_Bankruptcy.ipynb
+uv run jupyter notebook notebooks/MLDA_CW1_Storm_Damage.ipynb
 uv run streamlit run app/Home.py
 ```
 
@@ -52,11 +56,9 @@ uv run streamlit run app/Home.py
 python -m venv .venv
 # Windows: .venv\Scripts\activate     macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-jupyter notebook notebooks/MLDA_CW1_Polish_Bankruptcy.ipynb
+jupyter notebook notebooks/MLDA_CW1_Storm_Damage.ipynb
 streamlit run app/Home.py
 ```
-
-In VS Code: open the folder, select the `.venv` interpreter, open the notebook and choose *Run All*.
 
 **Option C: Docker (app only, no local Python needed)**
 
@@ -67,9 +69,8 @@ docker run -p 8501:8501 mlda-cw1      # then open http://localhost:8501
 
 ## Reproducing the results
 
-1. Run the notebook top to bottom (about 80 minutes on a 2-core machine, most of it hyperparameter
-   search; faster with more cores).
-   It writes the trained model and test-set results to `models/` and figures to `reports/figures/`.
+1. Run the notebook top to bottom (about 25 minutes on a 2-core machine, most of it hyperparameter search).
+   It writes the trained model and test results to `models/` and figures to `reports/figures/`.
 2. Start the app with `streamlit run app/Home.py`.
 
 All randomness uses `random_state=42`, so results are reproducible.
@@ -79,12 +80,14 @@ All randomness uses `random_state=42`, so results are reproducible.
 1. Push this repository to GitHub (including `models/` and `data/raw/`).
 2. On <https://share.streamlit.io> choose *New app*, select the repository, branch `main`, and main file
    `app/Home.py`. Under *Advanced settings* choose Python 3.12 or newer.
-3. Paste the resulting link at the top of this README.
 
 ## Licence
 
-Code: MIT (see `LICENSE`). Data: CC BY 4.0, © the original authors (Tomczak, 2016).
+Code: MIT (see `LICENSE`). Data: NOAA Storm Events Database, US government work in the public domain.
 
 ## Use of AI tools
 
-I used Claude (Anthropic, 2026) as an assistant in this project. I chose the dataset and the research question, decided on the preprocessing steps, models and evaluation metrics, ran the notebook and checked every result reported here. Claude helped me debug, revise and write parts of the code (the notebook, `src/bankruptcy.py` and the Streamlit app), helped extend parts of the analysis. 
+I used Claude (Anthropic, 2026) as an assistant in this project. I chose the research question with
+Claude's help, checked that the dataset was not taken by another student, ran the notebook and checked
+the results reported here. Claude wrote and revised large parts of the code (the notebook,
+`src/stormevents.py` and the Streamlit app), ran and extended the analyses, and drafted and edited the report.

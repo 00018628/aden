@@ -1,72 +1,59 @@
 import numpy as np
-import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from common import bk, load_raw, feature_label, sidebar_note, LABELS
+from common import COLOR_MAP, load_features, se, sidebar_note
 
 st.set_page_config(page_title="Data Exploration", page_icon="🔎", layout="wide")
 sidebar_note()
 st.title("🔎 Data Exploration")
 
-df = load_raw()
-attrs = bk.feature_columns(df)
+df = load_features()
+years = st.sidebar.multiselect("Years", sorted(df["year"].unique()), default=sorted(df["year"].unique()))
+types = st.sidebar.multiselect("Event types (empty = all)", df["EVENT_TYPE"].value_counts().index.tolist())
+data = df[df["year"].isin(years)]
+if types:
+    data = data[data["EVENT_TYPE"].isin(types)]
+if data.empty:
+    st.warning("No events match the filters.")
+    st.stop()
+st.caption(f"{len(data):,} labelled events selected")
 
-horizons = st.sidebar.multiselect("Forecasting horizon (years)", [5, 4, 3, 2, 1], default=[5, 4, 3, 2, 1])
-view = df[df["horizon"].isin(horizons)]
-st.caption(f"Showing {len(view):,} of {len(df):,} records · bankruptcy rate {view['class'].mean():.2%}")
-
-tab1, tab2, tab3, tab4 = st.tabs(["Overview", "Distributions", "Missing values", "Correlations"])
+tab1, tab2, tab3, tab4 = st.tabs(["Summary statistics", "Distributions", "Missing values", "Correlations"])
 
 with tab1:
-    st.subheader("Sample of the data")
-    st.dataframe(view.head(50), width="stretch")
-    st.subheader("Summary statistics")
-    stats = view[attrs].describe().T
-    stats["median"] = view[attrs].median()
-    stats["skew"] = view[attrs].skew()
-    st.dataframe(stats[["count", "mean", "median", "std", "min", "max", "skew"]], width="stretch")
-    st.info("Mean and median differ greatly for most ratios and skew is extreme, so medians and robust "
-            "methods are used in preprocessing.")
+    num = se.NUMERIC_FEATURES
+    s = data[num].describe().T
+    s["median"] = data[num].median(); s["variance"] = data[num].var(); s["skew"] = data[num].skew()
+    st.dataframe(s[["count", "mean", "median", "std", "variance", "min", "max", "skew"]].round(3), width="stretch")
+    st.markdown("**Damage rate by event type**")
+    rate = data.groupby("EVENT_TYPE")[se.TARGET].agg(events="size", damage_rate="mean").sort_values("events", ascending=False)
+    st.dataframe(rate.head(25).style.format({"damage_rate": "{:.1%}"}), width="stretch")
 
 with tab2:
-    col = st.selectbox("Feature", attrs, format_func=feature_label)
-    clip = st.checkbox("Clip to 1st–99th percentile for display", value=True)
-    s = view[col]
-    if clip:
-        lo, hi = s.quantile([0.01, 0.99])
-        s = s.clip(lo, hi)
-    plot_df = pd.DataFrame({"value": s, "class": view["class"].map(LABELS)})
+    col = st.selectbox("Feature", se.NUMERIC_FEATURES, index=se.NUMERIC_FEATURES.index("wind_speed_kt"))
+    clip = st.checkbox("Clip at the 1st–99th percentile for display", value=True)
+    v = data[[col, "label"]].dropna()
+    if clip and len(v):
+        lo, hi = v[col].quantile([0.01, 0.99])
+        v = v.assign(**{col: v[col].clip(lo, hi)})
     c1, c2 = st.columns(2)
-    c1.plotly_chart(px.histogram(plot_df, x="value", color="class", barmode="overlay", histnorm="probability density",
-                                 nbins=60, title="Histogram by class",
-                                 color_discrete_map={"Not bankrupt": "#4C72B0", "Bankrupt": "#C44E52"}),
+    c1.plotly_chart(px.histogram(v, x=col, color="label", barmode="overlay", histnorm="probability density",
+                                 nbins=50, opacity=0.6, color_discrete_map=COLOR_MAP, title=f"{col} by class"), width="stretch")
+    c2.plotly_chart(px.box(v, x="label", y=col, color="label", color_discrete_map=COLOR_MAP, title=f"{col} box plot"),
                     width="stretch")
-    c2.plotly_chart(px.box(plot_df, x="class", y="value", color="class", title="Box plot by class",
-                           color_discrete_map={"Not bankrupt": "#4C72B0", "Bankrupt": "#C44E52"}),
-                    width="stretch")
-    grp = view.groupby("class")[col].median().rename(LABELS)
-    st.write("Median by class:", grp.to_frame("median").T)
+    cat = st.selectbox("Categorical feature", se.CATEGORICAL_FEATURES)
+    r = data.groupby(cat)[se.TARGET].agg(events="size", rate="mean").reset_index().sort_values("events", ascending=False).head(20)
+    st.plotly_chart(px.bar(r, x=cat, y="rate", hover_data=["events"], title=f"Damage rate by {cat} (20 largest groups)",
+                           color_discrete_sequence=["#C44E52"]), width="stretch")
 
 with tab3:
-    miss = view[attrs].isna().mean().mul(100).sort_values(ascending=False)
-    miss = miss[miss > 0].reset_index()
-    miss.columns = ["feature", "% missing"]
-    st.plotly_chart(px.bar(miss, x="feature", y="% missing", title="Missing values per feature"),
+    miss = data[se.NUMERIC_FEATURES + ["BEGIN_LAT", "MAGNITUDE"]].isna().mean().mul(100).sort_values(ascending=False)
+    st.plotly_chart(px.bar(miss[miss > 0], labels={"value": "% missing", "index": "column"},
+                           title="Missing values (wind speed and hail size are missing by design for other event types)"),
                     width="stretch")
-    st.write(f"Rows with at least one missing value: **{view[attrs].isna().any(axis=1).mean():.1%}**")
-    st.info("Missing values appear where a ratio's denominator is zero or unavailable (e.g. no inventory, "
-            "no previous-year sales), so missingness itself can be informative.")
 
 with tab4:
-    method = st.radio("Method", ["spearman", "pearson"], horizontal=True,
-                      help="Spearman (rank-based) is robust to the extreme outliers in this data.")
-    n = st.slider("Number of features (most correlated with the target)", 10, 64, 20)
-    tc = view[attrs].corrwith(view["class"], method=method).abs().sort_values(ascending=False)
-    top = tc.head(n).index.tolist()
-    corr = view[top].corr(method=method)
-    st.plotly_chart(px.imshow(corr, color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto",
-                              title=f"{method.title()} correlation matrix"), width="stretch")
-    signed = view[attrs].corrwith(view["class"], method=method).loc[top].sort_values()
-    st.plotly_chart(px.bar(signed, orientation="h", title="Correlation with bankruptcy",
-                           labels={"value": "correlation", "index": "feature"}), width="stretch")
+    corr = data[se.NUMERIC_FEATURES + [se.TARGET]].corr(method="spearman")
+    st.plotly_chart(px.imshow(corr, text_auto=".2f", color_continuous_scale="RdBu_r", zmin=-1, zmax=1,
+                              title="Spearman correlation matrix"), width="stretch")
