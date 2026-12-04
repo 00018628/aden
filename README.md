@@ -86,8 +86,8 @@ All randomness uses `random_state=42`, so results are reproducible.
 Code: MIT (see `LICENSE`). Data: NOAA Storm Events Database, US government work in the public domain.
 
 ## Use of AI tools
-
-I used Claude (Anthropic, 2026) as an assistant in this project. I chose the research question with
-Claude's help, checked that the dataset was not taken by another student, ran the notebook and checked
-the results reported here. Claude wrote and revised large parts of the code (the notebook,
-`src/stormevents.py` and the Streamlit app), ran and extended the analyses, and drafted and edited the report.
+Use of Al tools. In this project I employed Claude (Anthropic, 2026) as an assistant. I selected
+the data set and the research question, determined the pre-processing, the model, and the
+evaluation; executed the notebook and verified all the results reported here. Claude helped me
+debug, revise and write parts of the code (the notebook, src/bankruptcy.py and the
+Streamlit app), helped extend with some parts of the analysis.
