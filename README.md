@@ -87,6 +87,4 @@ Code: MIT (see `LICENSE`). Data: CC BY 4.0, © the original authors (Tomczak, 20
 
 ## Use of AI tools
 
-Claude, an AI assistant made by Anthropic, was used during this project to write and revise code
-(the notebook, `src/bankruptcy.py` and the Streamlit app), to run and extend the analyses, and to
-draft and edit parts of the report. All numbers in the report come from the executed notebook.
+I used Claude (Anthropic, 2026) as an assistant in this project. I chose the dataset and the research question, decided on the preprocessing steps, models and evaluation metrics, ran the notebook and checked every result reported here. Claude helped me debug, revise and write parts of the code (the notebook, `src/bankruptcy.py` and the Streamlit app), helped extend parts of the analysis. 
